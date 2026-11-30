@@ -14,6 +14,12 @@ if [[ -f "$ISAACLAB_PATH/isaaclab.sh" ]]; then PY=("$ISAACLAB_PATH/isaaclab.sh" 
 
 echo "==> 1/3  Pin Newton solver stack (the --install resolver pulls newer, incompatible versions)"
 "${PY[@]}" -m pip install "newton==1.0.0" "mujoco==3.5.0" "mujoco-warp==3.5.0.2"
+# Isaac Lab's installer leaves numpy at 1.26.4 (isaaclab-mimic -> nvidia-srl-usd needs numpy<2), but
+# onnx pulls the newest ml-dtypes, and ml-dtypes >= 0.7 only loads on numpy 2. That crashes the
+# policy ONNX export in play.py. 0.5.4 is the newest tested release that supports numpy 1.26.
+"${PY[@]}" -m pip install "ml_dtypes==0.5.4"
+"${PY[@]}" -c "import numpy, ml_dtypes, onnx; print('numpy', numpy.__version__, '| ml_dtypes', ml_dtypes.__version__, '| onnx', onnx.__version__)" \
+  || { echo "ERROR: numpy / ml_dtypes / onnx do not import together; policy export will fail" >&2; exit 1; }
 
 echo "==> 2/3  Apply Isaac Sim 6.0 compatibility patches to the Isaac Lab source"
 "${PY[@]}" "$REPO_DIR/patches/apply_isaacsim6_compat.py" "$ISAACLAB_PATH"

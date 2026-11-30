@@ -427,10 +427,15 @@ chown "$TARGET_USER:$TARGET_USER" "$TARGET_HOME"/trakr_*.sh
 # ------------------------------------------------- 8. warm-up (headless; caches Kit extensions + warp kernels)
 if [ "$WARMUP" = "1" ]; then
   log "Warm-up: headless play for up to 3 min (compiles warp kernels, caches the policy export) ..."
+  WARM_FROM=$(( $(wc -l <"$LOG") + 1 ))
   set +e
   in_venv "cd '$LAB' && timeout 180 ./isaaclab.sh -p '$TRAKR/scripts/play.py' --task Isaac-Velocity-Flat-Trakr-Play-v0 --num_envs 16 presets=newton --checkpoint '$TRAKR/exported/model_299.pt'" >>"$LOG" 2>&1
   RC=$?; set -e
-  if [ $RC -eq 124 ]; then log "Warm-up ran until the timeout (good: the sim loop was running)";
+  # play.py can exit 0 even after a Python exception (Hydra swallows it), so read the log as well
+  if tail -n +"$WARM_FROM" "$LOG" | grep -q "^Traceback"; then
+    log "ERROR: warm-up hit a Python exception; the play scripts will fail the same way:"
+    tail -n +"$WARM_FROM" "$LOG" | grep -E "^[A-Za-z]*Error:" | sort -u | head -5 | tee -a "$LOG"
+  elif [ $RC -eq 124 ]; then log "Warm-up ran until the timeout (good: the sim loop was running)";
   elif [ $RC -eq 0 ]; then log "Warm-up finished";
   else log "WARN: warm-up exited with code $RC; grep -n 'Error\|Traceback' $LOG"; fi
 fi
