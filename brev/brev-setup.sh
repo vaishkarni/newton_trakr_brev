@@ -330,6 +330,15 @@ case "${RECORD:-}" in
       sleep 5; ~/trakr_record.sh "$REC_SEC" ) > "$HOME/outputs/last_record.log" 2>&1 &
     ;;
 esac
+# The web viewer must own port 8080 (the 'viewer' link). If an earlier viewer is still running, Viser
+# silently moves to 8081 while the link keeps showing the old one, so stop here with a clear message.
+need_viewer_port() {
+  if ss -ltn 2>/dev/null | grep -q ":8080 "; then
+    echo "Port 8080 is busy: another web viewer is still running, and the 'viewer' link would keep showing it."
+    echo "Stop it first (Ctrl-C in its terminal, or:  pkill -f 'play.py --task'; pkill -f 'train.py --task'), then run this again."
+    exit 1
+  fi
+}
 EOF
 cat > "$TARGET_HOME/trakr_train.sh" <<'EOF'
 #!/bin/bash
@@ -343,7 +352,7 @@ cat > "$TARGET_HOME/trakr_train_live.sh" <<'EOF'
 #!/bin/bash
 # Training with the Viser web viewer (Brev Secure Link "viewer", port 8080): watch the policy learn.
 # Only the first WORLDS envs are drawn; training is slower than headless. Usage: ~/trakr_train_live.sh [iters=300] [num_envs=2048] [worlds=16]
-set -e; source ~/trakr_common.sh
+set -e; source ~/trakr_common.sh; need_viewer_port
 IT=${1:-300}; NE=${2:-2048}; WORLDS=${3:-16}; shift 3 2>/dev/null || shift $# 2>/dev/null || true
 export TRAKR_VIZ_WORLDS=$WORLDS TRAKR_NUM_ENVS=$NE   # cap + camera aim via the env config (trakr_locomotion/rough_env_cfg.py)
 exec ./isaaclab.sh -p "$TRAKR_PATH/scripts/train.py" \
@@ -366,7 +375,7 @@ cat > "$TARGET_HOME/trakr_play_web.sh" <<'EOF'
 #!/bin/bash
 # Trained policy in the Viser web viewer (Brev Secure Link "viewer", port 8080). No desktop needed.
 # Usage: ~/trakr_play_web.sh [num_envs=16] [extra args, e.g. --checkpoint path]
-set -e; source ~/trakr_common.sh
+set -e; source ~/trakr_common.sh; need_viewer_port
 NUM=${1:-16}; shift || true
 export TRAKR_NUM_ENVS=$NUM
 # Isaac Lab's play.py otherwise looks for a run under logs/rsl_rl/trakr_flat; default to the shipped policy
@@ -453,7 +462,7 @@ Open a terminal (Brev "Terminal" button, or ssh, or the noVNC desktop) and run:
 
     ~/trakr_play_web.sh          # trained policy, 16 robots -> open the 'viewer' link (Viser, WebGL)
     ~/trakr_train_live.sh 300    # train and watch it learn in the 'viewer' link (slower than headless)
-    ~/trakr_train.sh 300 2048    # headless training, ~4-5 min for 300 iterations
+    ~/trakr_train.sh 300 2048    # headless training, ~2 min for 300 iterations on an L40S
     ~/trakr_tensorboard.sh       # curves on the 'tensorboard' link
     ~/trakr_play_web.sh 16 --checkpoint ~/IsaacLab/logs/rsl_rl/trakr_flat/<run>/model_299.pt
     ~/trakr_play.sh              # same policy in the Newton OpenGL viewer, on the 'desktop' link
