@@ -71,6 +71,9 @@ TARGET_HOME=$(getent passwd "$TARGET_USER" | cut -d: -f6)
 as_user() { sudo -u "$TARGET_USER" -H bash -lc "$*"; }
 touch "$LOG"; chmod 644 "$LOG"
 log "=== Trakr/Newton Brev setup: user=$TARGET_USER home=$TARGET_HOME kit=$KIT_DIR desktop=$DESKTOP isaaclab=$ISAACLAB_TAG isaacsim=$ISAACSIM_VER warmup=$WARMUP"
+# Read-only machine report (never stops the setup); see healthcheck.sh
+HC="$KIT_DIR/brev/healthcheck.sh"
+[ -f "$HC" ] && { timeout 120 bash "$HC" preflight 2>&1 | tee -a "$LOG" || true; }
 
 # ------------------------------------------------------------ 1. preflight
 command -v nvidia-smi >/dev/null || { log "ERROR: nvidia-smi missing (no driver?)"; exit 1; }
@@ -483,4 +486,9 @@ Paths: Isaac Lab ~/IsaacLab (venv env_isaaclab, launcher ./isaaclab.sh -p), repo
 presets=newton is required on Sim 6.0. Setup log: $LOG. Desktop service: gpu-desktop.
 EOF
 chown "$TARGET_USER:$TARGET_USER" "$TARGET_HOME/WORKSHOP.md"; chmod 600 "$TARGET_HOME/WORKSHOP.md"
+# Read-only self-check of what attendees will use; prints READY / NOT READY (also: ~/healthcheck.sh)
+if [ -f "$HC" ]; then
+  install -m 755 -o "$TARGET_USER" -g "$TARGET_USER" "$HC" "$TARGET_HOME/healthcheck.sh"
+  timeout 600 sudo -u "$TARGET_USER" -H bash "$HC" selfcheck 2>&1 | tee -a "$LOG" || true
+fi
 log "=== DONE. Instructions in $TARGET_HOME/WORKSHOP.md"
